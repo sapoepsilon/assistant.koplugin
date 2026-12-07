@@ -12,11 +12,11 @@ The suite runs inside KOReader's LuaJIT runtime via `setupkoenv` with UI modules
 - Visual/screenshot test: `SDL_VIDEODRIVER=dummy ./test/runui.sh ui/<script>` (see [Visual verification](#visual-verification-preferred-over-source-scans))
 - Translation (only when explicitly requested): `cd l10n && make check`
 - Static diagnostics: `./test/run_diagnose.sh [level]` — run after the unit suite (see [Static diagnostics](#static-diagnostics-lua-language-server))
-- Before committing: `./test/run.sh`, then `./test/run_diagnose.sh` — CI ships without running tests.
+- Before committing: `./test/run.sh`, then `./test/run_diagnose.sh`. CI (`.github/workflows/test.yml`) installs the pinned KOReader `.deb` and runs `./test/run.sh` on every PR and push to `main`.
 
 ## How it works
 
-- `test/run.sh` `cd`s to `/usr/lib/koreader`, then runs `test/run_tests.lua`, which requires `setupkoenv`, adds the project root to `package.path`, discovers `test/test_*.lua` **alphabetically**, and exits non-zero on failure.
+- `test/run.sh` first runs `test/check_invariants.sh`, then `cd`s to `/usr/lib/koreader`, then runs `test/run_tests.lua`, which requires `setupkoenv`, adds the project root to `package.path`, discovers `test/test_*.lua` **alphabetically**, and exits non-zero on failure.
 - `test/helper.lua` stubs UI/widget modules, mocks `fetchJSON`, and exposes `assert.*` (`equal`, `notNil`, `isTrue`, `isFalse`, `matches`, `notMatches`) plus `runTests(name, tests)`.
 - Each test file must end with `return helper.runTests("<name>", tests)`.
 
@@ -51,6 +51,9 @@ The suite runs inside KOReader's LuaJIT runtime via `setupkoenv` with UI modules
 ## Static guards
 
 Some invariants are enforced by source-scanning tests rather than runtime checks:
+
+- `test/check_invariants.sh` (POSIX sh, no KOReader needed) — no `dkjson`/`cjson`/`json` requires (rapidjson only); `saveSetting`/`delSetting("ui_*")` only in `core/*_registry.lua` (tests may seed); every tracked Lua file outside `l10n/`/`lib/` passes `loadfile`.
+- `test/check_po_commits.sh <base> [head]` (CI, PRs only) — a commit that changes `l10n/*/*.po|mo` must have an `l10n: ` subject and touch only `l10n/`.
 
 - `test/test_gettext_loop_shadow.lua` — no `_()` call inside a `for _,` loop body (`_` gets shadowed by the loop variable).
 - `test/test_gettext_ascii_msgids.lua` — every `_()`/`N_()`/`C_()`/`NC_()` msgid is US-ASCII. Non-ASCII msgids trigger gettext's msgattrib header-loss bug and corrupt glyphs (commit `0353186`); the offenders spanned U+2011 (‑) through U+1F4A1 (💡). Put Unicode punctuation/symbols/emoji outside `_()`.
