@@ -1,0 +1,40 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # Latest KOReader stable; the plugin targets this version only.
+      KOREADER_VERSION: "2026.07.1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: No hand-edited translation catalogues
+        if: github.event_name == 'pull_request'
+        run: ./test/check_po_commits.sh "origin/${{ github.base_ref }}" HEAD
+
+      - name: Install KOReader
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deb="koreader_${KOREADER_VERSION}-1_amd64.deb"
+          gh release download "v${KOREADER_VERSION}" -R koreader/koreader -p "$deb" -D /tmp
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "/tmp/$deb"
+          test -x /usr/lib/koreader/luajit
+
+      # run.sh runs test/check_invariants.sh first, then the LuaJIT suite.
+      - name: Run test suite
+        run: ./test/run.sh
